@@ -91,9 +91,43 @@ exports.login = async (req, res, next) => {
 // GET /api/auth/me
 exports.me = async (req, res, next) => {
   try {
-    if (!req.user) return res.status(401).json({ message: 'Not authenticated' });
-    // req.user should already contain id, role, name, email (set by protect)
-    res.json({ user: req.user });
+    // req.user should be set by protect middleware
+    const id = req.user?.id;
+    if (!id) return res.status(401).json({ message: 'Unauthorized' });
+
+    const user = await User.findById(id).select('-password');
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    res.json({ user });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// PATCH /api/auth/me
+exports.updateMe = async (req, res, next) => {
+  try {
+    const id = req.user?.id;
+    if (!id) return res.status(401).json({ message: 'Unauthorized' });
+
+    // allow only specific fields to be updated
+    const allowed = ['name', 'department', 'phone', 'location', 'shift'];
+    const updates = {};
+    for (const key of allowed) {
+      if (Object.prototype.hasOwnProperty.call(req.body, key)) {
+        updates[key] = req.body[key];
+      }
+    }
+
+    // optionally allow password change (uncomment if you want this)
+    // if (req.body.password) {
+    //   updates.password = await bcrypt.hash(req.body.password, 10);
+    // }
+
+    const user = await User.findByIdAndUpdate(id, updates, { new: true }).select('-password');
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    res.json({ user });
   } catch (err) {
     next(err);
   }
